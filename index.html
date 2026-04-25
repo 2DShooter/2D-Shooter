@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>2D Шутер Pro</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; }
+body { background: #050505; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#gameContainer { position: relative; box-shadow: 0 0 40px rgba(0,0,0,0.8); width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+canvas { display: block; border: 2px solid #222; border-radius: 8px; cursor: crosshair; image-rendering: pixelated; max-width: 100%; max-height: 100%; }
+#ui { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 10; flex-wrap: wrap; gap: 8px; }
+.ui-panel { background: rgba(10,10,10,0.85); border: 1px solid #333; border-radius: 6px; padding: 8px 14px; color: #ddd; font-size: 15px; backdrop-filter: blur(4px); box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+#healthBar { width: 200px; height: 14px; background: #222; border-radius: 7px; overflow: hidden; margin-top: 4px; border: 1px solid #444; }
+#healthFill { height: 100%; background: linear-gradient(90deg, #ff3333, #44ff44); border-radius: 7px; transition: width 0.2s ease-out; }
+#healthFill.low { animation: pulseRed 0.3s infinite; }
+@keyframes pulseRed { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+#overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(5,5,5,0.92); z-index: 20; border-radius: 8px; padding: 20px; text-align: center; }
+#overlay.hidden { display: none; }
+#overlay h1 { color: #fff; font-size: 42px; margin-bottom: 10px; text-shadow: 0 0 20px rgba(0,150,255,0.6); letter-spacing: 2px; }
+#overlay h2 { color: #ff4444; font-size: 36px; margin-bottom: 10px; }
+#overlay p { color: #aaa; font-size: 15px; margin-bottom: 18px; line-height: 1.6; }
+#overlay .score-display { color: #ffcc00; font-size: 24px; margin-bottom: 12px; }
+#overlay .stats { color: #777; font-size: 14px; margin-bottom: 18px; line-height: 1.8; background: rgba(20,20,20,0.7); padding: 12px 20px; border-radius: 6px; border: 1px solid #333; max-width: 400px; }
+#overlay .stats span { color: #ccc; font-weight: bold; }
+.btn { background: linear-gradient(135deg, #0066ff, #0044cc); color: #fff; border: none; padding: 12px 32px; font-size: 17px; border-radius: 6px; cursor: pointer; transition: all 0.15s; pointer-events: all; text-transform: uppercase; letter-spacing: 1.5px; margin: 4px; font-weight: 600; }
+.btn:hover { background: linear-gradient(135deg, #0088ff, #0066ff); transform: scale(1.02); box-shadow: 0 0 20px rgba(0,100,255,0.5); }
+.btn:active { transform: scale(0.98); }
+.btn.secondary { background: linear-gradient(135deg, #333, #1a1a1a); font-size: 13px; padding: 8px 16px; border: 1px solid #444; }
+.btn.secondary:hover { background: linear-gradient(135deg, #444, #222); }
+.btn.upgrade { background: linear-gradient(135deg, #663399, #442266); width: 140px; margin: 3px; font-size: 13px; padding: 10px 8px; }
+.btn.upgrade:hover { background: linear-gradient(135deg, #8855bb, #663399); }
+.controls-info { color: #555; font-size: 12px; margin-top: 12px; line-height: 1.7; }
+.controls-info span { color: #aaa; background: #1a1a1a; padding: 2px 6px; border-radius: 4px; border: 1px solid #333; font-size: 11px; font-family: monospace; margin: 0 2px; }
+#wave-announce { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 32px; font-weight: bold; text-shadow: 0 0 30px rgba(255,80,0,0.9); pointer-events: none; z-index: 15; opacity: 0; transition: opacity 0.4s; letter-spacing: 1px; text-align: center; }
+#wave-announce.show { animation: wavePop 0.5s ease-out; }
+@keyframes wavePop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+#weapon-info { position: absolute; bottom: 10px; left: 10px; z-index: 10; pointer-events: none; }
+#settingsPanel { position: absolute; top: 10px; right: 10px; z-index: 12; pointer-events: none; }
+#settingsBtn { pointer-events: all; background: rgba(30,30,30,0.9); border: 1px solid #444; color: #ccc; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+#settingsModal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15,15,15,0.95); border: 2px solid #444; border-radius: 10px; padding: 20px; z-index: 25; min-width: 280px; display: none; }
+#settingsModal.show { display: block; animation: modalFade 0.2s; }
+@keyframes modalFade { from { opacity: 0; transform: translate(-50%, -45%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+.settings-row { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; color: #ccc; }
+.settings-row label { cursor: pointer; }
+.toggle { width: 44px; height: 24px; background: #333; border-radius: 12px; position: relative; cursor: pointer; transition: background 0.2s; }
+.toggle.active { background: #00aa44; }
+.toggle::after { content: ''; position: absolute; width: 20px; height: 20px; background: #fff; border-radius: 50%; top: 2px; left: 2px; transition: left 0.2s; }
+.toggle.active::after { left: 22px; }
+#mobileControls { position: absolute; bottom: 0; left: 0; right: 0; height: 120px; display: none; pointer-events: none; z-index: 11; }
+#joystick { position: absolute; bottom: 20px; left: 30px; width: 80px; height: 80px; border: 3px solid rgba(100,100,100,0.6); border-radius: 50%; pointer-events: all; touch-action: none; }
+#joystick::after { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 36px; height: 36px; background: rgba(0,120,255,0.7); border-radius: 50%; }
+#shootBtn { position: absolute; bottom: 25px; right: 30px; width: 70px; height: 70px; background: rgba(255,60,60,0.6); border: 3px solid rgba(255,100,100,0.8); border-radius: 50%; pointer-events: all; touch-action: none; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 12px; }
+#shootBtn:active { background: rgba(255,80,80,0.9); transform: scale(0.95); }
+#dashBtn { position: absolute; bottom: 105px; right: 45px; width: 50px; height: 50px; background: rgba(100,100,255,0.5); border: 2px solid rgba(150,150,255,0.8); border-radius: 50%; pointer-events: all; display: flex; align-items: center; justify-content: center; color: white; font-size: 11px; }
+#dashBtn:active { background: rgba(120,120,255,0.8); }
+#dashBtn.cooldown { pointer-events: none; opacity: 0.4; }
+#upgradePanel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(20,20,30,0.95); border: 2px solid #6644aa; border-radius: 12px; padding: 20px; z-index: 22; display: none; text-align: center; min-width: 320px; }
+#upgradePanel.show { display: block; animation: modalFade 0.25s; }
+#upgradePanel h3 { color: #ffcc00; margin-bottom: 15px; font-size: 20px; }
+.upgrades-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#lowHealthOverlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 5; display: none; }
+#lowHealthOverlay.show { display: block; }
+#lowHealthOverlay::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(255,0,0,0.15) 100%); animation: heartbeat 0.6s infinite; }
+@keyframes heartbeat { 0%,100% { opacity: 0.8; } 50% { opacity: 1; } }
+
+/* Admin Panel Styles */
+#adminPanel {
+  position: absolute; top: 50%; right: 20px; transform: translateY(-50%);
+  background: rgba(10, 10, 15, 0.95); border: 2px solid #ff4444; border-radius: 10px;
+  padding: 15px; width: 240px; z-index: 25; display: none; box-shadow: 0 0 20px rgba(255,50,50,0.3);
+  color: #fff; font-size: 13px;
+}
+#adminPanel.show { display: block; animation: slideInRight 0.3s ease-out; }
+@keyframes slideInRight { from { transform: translateY(-50%) translateX(20px); opacity: 0; } to { transform: translateY(-50%) translateX(0); opacity: 1; } }
+#adminPanel h3 { color: #ff4444; margin-bottom: 12px; font-size: 16px; border-bottom: 1px solid #444; padding-bottom: 8px; text-align: center; }
+.admin-row { margin-bottom: 12px; }
+.admin-row label { display: flex; justify-content: space-between; margin-bottom: 4px; color: #aaa; }
+.admin-row label span { color: #00ccff; font-weight: bold; }
+.admin-row input[type="range"] { width: 100%; cursor: pointer; accent-color: #ff4444; }
+#adminToggleBtn {
+  margin-top: 8px; width: 100%; padding: 8px; background: rgba(50,50,50,0.8); border: 1px solid #666;
+  color: #ccc; border-radius: 4px; cursor: pointer; transition: 0.2s;
+}
+#adminToggleBtn:hover { background: rgba(80,80,80,0.9); color: #fff; }
+
+@media (max-width: 768px) { #mobileControls { display: block; } #ui { font-size: 13px; } .ui-panel { padding: 6px 10px; } #healthBar { width: 140px; } #overlay h1 { font-size: 32px; } #overlay h2 { font-size: 28px; } }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+  <div id="ui">
+    <div class="ui-panel"><div>❤️ Здоровье</div><div id="healthBar"><div id="healthFill" style="width:100%"></div></div></div>
+    <div class="ui-panel">🏆 Счёт: <span id="scoreText">0</span> | 🌟 Рекорд: <span id="highScoreText">0</span></div>
+    <div class="ui-panel">🌊 Волна: <span id="waveText">1</span></div>
+  </div>
+  <div id="wave-announce"></div>
+  <div id="lowHealthOverlay"></div>
+  <div id="settingsPanel"><button id="settingsBtn">⚙️ Настройки</button></div>
+  <div id="settingsModal">
+    <h3 style="color:#fff;margin-bottom:15px">Настройки</h3>
+    <div class="settings-row"><label>🔊 Звуки</label><div class="toggle" id="soundToggle" data-setting="sound"></div></div>
+    <div class="settings-row"><label>✨ Частицы</label><div class="toggle active" id="particlesToggle" data-setting="particles"></div></div>
+    <div class="settings-row"><label>📱 Моб. управление</label><div class="toggle" id="mobileToggle" data-setting="mobile"></div></div>
+    <button class="btn secondary" id="closeSettings" style="margin-top:10px">Закрыть</button>
+  </div>
+  <div id="upgradePanel"><h3>🎁 Выберите улучшение!</h3><div class="upgrades-grid" id="upgradesList"></div><p style="color:#666;font-size:12px;margin-top:10px">Доступно с 5 по 20 волну</p></div>
+  <div id="mobileControls"><div id="joystick"></div><div id="shootBtn">🔥</div><div id="dashBtn">💨</div></div>
+  <div id="weapon-info"><div class="ui-panel">🔫 <span id="weaponName">Пистолет</span> | Патроны: <span id="ammoText">∞</span> | <span id="reloadText" style="color:#ff8800;display:none">Перезарядка...</span></div></div>
+  <div id="overlay">
+    <h1>🔫 2D ШУТЕР <span style="font-size:18px;color:#666">PRO</span></h1>
+    <p>Выживайте в бесконечных волнах!<br>Прокачивайтесь, улучшайте технику, побейте рекорд!</p>
+    <div class="stats" id="startStats">Loading...</div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;">
+      <button class="btn" id="startBtn">▶ ИГРАТЬ</button>
+      <button class="btn secondary" id="resetBtn">🗑 Сброс</button>
+    </div>
+    <div class="controls-info"><span>W</span><span>A</span><span>S</span><span>D</span> или <span>🕹</span> — движение | <span>🖱</span> или <span>👆</span> — прицел | <span>ЛКМ</span>/<span>🔥</span> — огонь | <span>R</span> — перезарядка | <span>1-4</span> — оружие | <span>Shift</span>/<span>💨</span> — рывок | <span>L/Д</span> — админ-панель</div>
+  </div>
+  
+  <!-- ADMIN PANEL -->
+  <div id="adminPanel">
+    <h3>⚙️ ADMIN PANEL</h3>
+    <div class="admin-row">
+      <label>Скорость: <span id="speedVal">4.5</span></label>
+      <input type="range" id="adminSpeed" min="1" max="15" step="0.1" value="4.5">
+    </div>
+    <div class="admin-row">
+      <label>Урон пуль: <span id="dmgVal">100</span>%</label>
+      <input type="range" id="adminDmg" min="0.1" max="5" step="0.1" value="1.0">
+    </div>
+    <div class="admin-row">
+      <label>Кол-во пуль: <span id="countVal">1</span></label>
+      <input type="range" id="adminCount" min="1" max="50" step="1" value="1">
+    </div>
+    <button id="adminToggleBtn">Закрыть панель</button>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const CONFIG = {
+    MAX_PARTICLES: 400, MAX_DAMAGE_NUMBERS: 30, MAX_TRAIL_LENGTH: 4,
+    PARTICLE_LIFETIME: { min: 15, max: 35 },
+    SHAKE: { LIGHT: 2, MEDIUM: 4, HEAVY: 7 }, INVINCIBILITY_TIME: 25,
+    DASH_DURATION: 8, DASH_COOLDOWN: 90, LOW_HEALTH_THRESHOLD: 30,
+    BASE_ENEMIES: 5, ENEMIES_PER_WAVE: 3, WAVE_HP_MULTIPLIER: 5, WAVE_SPEED_MULTIPLIER: 0.1,
+    SOUND_ENABLED: true, playSound(name) { if (!this.SOUND_ENABLED) return; }
+  };
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  let bgCanvas = document.createElement('canvas');
+  let bgCtx = bgCanvas.getContext('2d');
+  let bgGenerated = false;
+
+  let gameRunning = false;
+  let gameTime = 0;
+  let shakeAmount = 0;
+  let player = null;
+  let bullets = [], enemies = [], particles = [], pickups = [], damageNumbers = [];
+  let keys = {};
+  let mouse = { x: 0, y: 0, down: false };
+  let touch = { active: false, shoot: false, dash: false };
+  let joystick = { active: false, x: 80, y: 0, dx: 0, dy: 0, baseX: 80, baseY: 0, radius: 40 };
+  let score = 0, wave = 1, enemiesPerWave = CONFIG.BASE_ENEMIES, enemiesSpawned = 0, spawnTimer = 0, currentKills = 0;
+  let currentWeapon = 0, fireCooldown = 0, reloading = false, reloadTimer = 0, dashCooldown = 0, dashTimer = 0, dashDir = {x:0, y:0};
+  let settings = { sound: false, particles: true, mobile: false };
+  let saveData = { highScore: 0, maxWave: 1, totalKills: 0, playTime: 0 };
+
+  // Admin state
+  let adminActive = false;
+  let adminMultipliers = { speed: 1.0, damage: 1.0, count: 1.0 };
+
+  const W = () => canvas.width;
+  const H = () => canvas.height;
+
+  function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+  function distSq(x1, y1, x2, y2) { const dx = x2-x1, dy = y2-y1; return dx*dx + dy*dy; }
+  function rand(mn, mx) { return Math.random() * (mx - mn) + mn; }
+  function randInt(mn, mx) { return Math.floor(rand(mn, mx + 1)); }
+
+  function resizeCanvas() {
+    const maxW = Math.min(window.innerWidth - 20, 1200);
+    const maxH = Math.min(window.innerHeight - 20, 800);
+    canvas.width = maxW;
+    canvas.height = maxH;
+    bgGenerated = false;
+    joystick.baseX = 80;
+    joystick.baseY = H() - 80;
+    joystick.x = joystick.baseX;
+    joystick.y = joystick.baseY;
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function generateBackground() {
+    if (bgGenerated) return;
+    bgCanvas.width = W(); bgCanvas.height = H();
+    bgCtx.fillStyle = '#0a0a0a'; bgCtx.fillRect(0, 0, W(), H());
+    const g = bgCtx.createRadialGradient(W()/2, H()/2, 50, W()/2, H()/2, W()*0.8);
+    g.addColorStop(0, 'rgba(28,28,28,0.8)'); g.addColorStop(1, 'transparent');
+    bgCtx.fillStyle = g; bgCtx.fillRect(0, 0, W(), H());
+    bgCtx.strokeStyle = 'rgba(40,40,40,0.3)'; bgCtx.lineWidth = 1;
+    for(let x=0; x<W(); x+=40) { bgCtx.beginPath(); bgCtx.moveTo(x,0); bgCtx.lineTo(x,H()); bgCtx.stroke(); }
+    for(let y=0; y<H(); y+=40) { bgCtx.beginPath(); bgCtx.moveTo(0,y); bgCtx.lineTo(W(),y); bgCtx.stroke(); }
+    bgCtx.fillStyle = 'rgba(100,100,120,0.4)';
+    for(let i=0; i<60; i++) { bgCtx.beginPath(); bgCtx.arc(Math.random()*W(), Math.random()*H(), Math.random()*1.5, 0, Math.PI*2); bgCtx.fill(); }
+    const v = bgCtx.createRadialGradient(W()/2, H()/2, H()*0.3, W()/2, H()/2, H()*0.9);
+    v.addColorStop(0, 'transparent'); v.addColorStop(1, 'rgba(0,0,0,0.5)');
+    bgCtx.fillStyle = v; bgCtx.fillRect(0, 0, W(), H());
+    bgGenerated = true;
+  }
+
+  function drawShadow(ctx, x, y, r) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y+r*0.35, r*0.9, r*0.4, 0, 0, Math.PI*2); ctx.fill(); }
+  function drawPlayerSprite(ctx, x, y, r, angle) {
+    drawShadow(ctx, x, y, r); ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+    ctx.fillStyle = '#1a3a5c'; ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#255a8a'; ctx.beginPath(); ctx.arc(0,0,r*0.8,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#444'; ctx.fillRect(r*0.3, -r*0.12, r*0.85, r*0.24); ctx.fillStyle = '#666'; ctx.fillRect(r*1.05, -r*0.08, r*0.22, r*0.16);
+    const vg = ctx.createLinearGradient(-r*0.1, -r*0.2, r*0.5, r*0.2); vg.addColorStop(0, '#00ffcc'); vg.addColorStop(1, '#008899');
+    ctx.fillStyle = vg; ctx.fillRect(r*0.05, -r*0.15, r*0.5, r*0.3); ctx.restore();
+    if (player && player.invincible > 0 && Math.floor(gameTime/3)%2===0) { ctx.strokeStyle='rgba(100,200,255,0.6)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(x,y,r+3,0,Math.PI*2); ctx.stroke(); }
+  }
+  function drawEnemySprite(ctx, x, y, r, angle, type, hpRatio) {
+    drawShadow(ctx, x, y, r); ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+    const colors = { basic:{o:'#cc2222',i:'#aa1111',a:'#ffcc00'}, fast:{o:'#dd8800',i:'#bb6600',a:'#00ff88'}, tank:{o:'#7700aa',i:'#550088',a:'#ff00ff'}, shooter:{o:'#00aa55',i:'#008844',a:'#88ff88'}, summoner:{o:'#aa44aa',i:'#883388',a:'#ff88ff'} };
+    const c = colors[type] || colors.basic;
+    ctx.fillStyle = c.o; ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill(); ctx.fillStyle = c.i; ctx.beginPath(); ctx.arc(0,0,r*0.75,0,Math.PI*2); ctx.fill();
+    if(type==='basic'){ ctx.fillStyle=c.i; for(let i=0;i<5;i++){ let a=Math.PI*2/5*i; ctx.beginPath(); ctx.moveTo(Math.cos(a)*r*0.6,Math.sin(a)*r*0.6); ctx.lineTo(Math.cos(a)*r*1.15,Math.sin(a)*r*1.15); ctx.lineTo(Math.cos(a+0.3)*r*0.6,Math.sin(a+0.3)*r*0.6); ctx.fill(); } }
+    else if(type==='fast'){ ctx.strokeStyle='#ffaa33'; ctx.lineWidth=3; for(let i=0;i<4;i++){ let a=Math.PI/2+Math.PI/3*i; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*r*1.25,Math.sin(a)*r*1.25); ctx.stroke(); } }
+    else if(type==='tank'){ ctx.fillStyle='#9933cc'; ctx.beginPath(); ctx.arc(0,0,r*0.6,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#440066'; ctx.fillRect(-r*0.85,-r*0.25,r*0.45,r*0.5); ctx.fillRect(r*0.4,-r*0.25,r*0.45,r*0.5); }
+    else if(type==='shooter'){ ctx.fillStyle='#333'; ctx.fillRect(r*0.25,-r*0.12,r*0.95,r*0.24); }
+    else if(type==='summoner'){ ctx.strokeStyle='rgba(255,136,255,0.5)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,0,r*1.4+Math.sin(gameTime*0.1)*2,0,Math.PI*2); ctx.stroke(); }
+    ctx.fillStyle=c.a; ctx.beginPath(); ctx.arc(type==='shooter'?-r*0.15:r*0.1, 0, r*0.18, 0, Math.PI*2); ctx.fill();
+    if(hpRatio<1){ ctx.fillStyle='#222'; ctx.fillRect(-r,-r-9,r*2,5); ctx.fillStyle=hpRatio>0.5?'#44ff44':hpRatio>0.25?'#ffaa00':'#ff3333'; ctx.fillRect(-r,-r-9,r*2*hpRatio,5); }
+    ctx.restore();
+  }
+
+  function loadSaveData() { try { const s = localStorage.getItem('shooter2d_save_v2'); if (s) { const parsed = JSON.parse(s); if (parsed && typeof parsed === 'object') saveData = { ...saveData, ...parsed }; } } catch (e) {} updateStatsUI(); }
+  function saveProgress() { try { if (score > saveData.highScore) saveData.highScore = score; if (wave > saveData.maxWave) saveData.maxWave = wave; saveData.totalKills += currentKills; saveData.playTime += gameTime / 60; localStorage.setItem('shooter2d_save_v2', JSON.stringify(saveData)); } catch (e) {} }
+  function resetSaveData() { saveData = { highScore: 0, maxWave: 1, totalKills: 0, playTime: 0 }; localStorage.removeItem('shooter2d_save_v2'); updateStatsUI(); }
+  function updateStatsUI() {
+    const statsEl = document.getElementById('startStats');
+    const highScoreEl = document.getElementById('highScoreText');
+    const ft = s => `${Math.floor(s/3600)>0?Math.floor(s/3600)+'ч ':''}${Math.floor((s%3600)/60)>0?Math.floor((s%3600)/60)+'м ':''}${Math.floor(s%60)}с`;
+    if (statsEl) statsEl.innerHTML = `🌟 Лучший счёт: <span>${saveData.highScore.toLocaleString()}</span><br>🌊 Макс. волна: <span>${saveData.maxWave}</span><br>💀 Всего убийств: <span>${saveData.totalKills.toLocaleString()}</span><br>⏱️ Всего времени: <span>${ft(saveData.playTime)}</span>`;
+    if (highScoreEl) highScoreEl.textContent = saveData.highScore.toLocaleString();
+  }
+
+  const weapons = [
+    { name:'Пистолет', fireRate:12, baseDamage:25, speed:14, spread:0.04, count:1, ammo:Infinity, maxAmmo:Infinity, reloadTime:30, bulletSize:4, color:'#ffcc00', auto:false, unlockWave:1 },
+    { name:'Автомат', fireRate:5, baseDamage:12, speed:16, spread:0.1, count:1, ammo:30, maxAmmo:30, reloadTime:45, bulletSize:3, color:'#00ccff', auto:true, unlockWave:1 },
+    { name:'Дробовик', fireRate:25, baseDamage:15, speed:12, spread:0.25, count:6, ammo:8, maxAmmo:8, reloadTime:60, bulletSize:4, color:'#ff6600', auto:false, unlockWave:1 },
+    { name:'Гранатомёт', fireRate:40, baseDamage:45, speed:7, spread:0.02, count:1, ammo:4, maxAmmo:4, reloadTime:80, bulletSize:7, color:'#ff4444', auto:false, explosive:true, blastRadius:50, unlockWave:8 }
+  ];
+
+  const UPGRADES = [
+    { id:'dmg', name:'💥 +25% урон', cost:50, apply:()=>weapons.forEach(w=>w.baseDamage*=1.25) },
+    { id:'spd', name:'⚡ +20% скорость', cost:40, apply:()=>{player.speed*=1.2;CONFIG.DASH_COOLDOWN*=0.9;} },
+    { id:'crit', name:'🎯 15% крит', cost:70, apply:()=>player.critChance=0.15 },
+    { id:'hp', name:'❤️ +30 макс. HP', cost:45, apply:()=>{player.maxHp+=30;player.hp=Math.min(player.maxHp,player.hp+30);} },
+    { id:'ammo', name:'📦 +50% патроны', cost:35, apply:()=>weapons.forEach(w=>{if(w.maxAmmo!==Infinity)w.maxAmmo=Math.floor(w.maxAmmo*1.5);w.ammo=w.maxAmmo;}) },
+    { id:'spread', name:'🎲 -30% разброс', cost:55, apply:()=>weapons.forEach(w=>w.spread*=0.7) }
+  ];
+
+  function showUpgrades() {
+    // Ограничение: улучшения доступны с 5 по 19 волну (после 20 не появляются)
+    if (wave < 5 || wave >= 20) return;
+    
+    const avail = UPGRADES.filter(u => !player.unlockedUpgrades?.includes(u.id));
+    const choices = []; while (choices.length < 3 && avail.length > 0) choices.push(avail.splice(randInt(0, avail.length - 1), 1)[0]);
+    const panel = document.getElementById('upgradePanel'), list = document.getElementById('upgradesList'); list.innerHTML = '';
+    choices.forEach(upg => {
+      const btn = document.createElement('button'); btn.className = 'btn upgrade';
+      btn.innerHTML = `<div style="font-size:16px;margin-bottom:4px">${upg.name}</div><div style="margin-top:6px;color:#ffcc00">${upg.cost} очков</div>`;
+      btn.onclick = () => {
+        if (score >= upg.cost) { score -= upg.cost; upg.apply(); if (!player.unlockedUpgrades) player.unlockedUpgrades = []; player.unlockedUpgrades.push(upg.id); panel.classList.remove('show'); gameRunning = true; CONFIG.playSound('upgrade'); }
+      };
+      if (score < upg.cost) btn.style.opacity = '0.5'; list.appendChild(btn);
+    });
+    panel.classList.add('show'); gameRunning = false;
+  }
+
+  function initGame() {
+    player = { x:W()/2, y:H()/2, vx:0, vy:0, radius:16, hp:100, maxHp:100, baseSpeed:4.5, speed:4.5, angle:0, invincible:0, critChance:0, unlockedUpgrades:[] };
+    bullets = []; enemies = []; particles = []; pickups = []; damageNumbers = [];
+    score = 0; wave = 1; enemiesPerWave = CONFIG.BASE_ENEMIES; enemiesSpawned = 0; spawnTimer = 0; currentKills = 0;
+    currentWeapon = 0; fireCooldown = 0; reloading = false; reloadTimer = 0; dashCooldown = 0; dashTimer = 0; gameTime = 0;
+    weapons.forEach(w => { w.ammo = w.maxAmmo; });
+    adminMultipliers = { speed: 1.0, damage: 1.0, count: 1.0 };
+    updateAdminUI();
+    updateUI(); generateBackground();
+  }
+
+  // === ADMIN PANEL LOGIC ===
+  function toggleAdminPanel() {
+    adminActive = !adminActive;
+    const panel = document.getElementById('adminPanel');
+    if (panel) panel.classList.toggle('show', adminActive);
+    if (adminActive) updateAdminUI();
+  }
+
+  function updateAdminUI() {
+    const speedVal = document.getElementById('speedVal');
+    const dmgVal = document.getElementById('dmgVal');
+    const countVal = document.getElementById('countVal');
+    const speedRange = document.getElementById('adminSpeed');
+    const dmgRange = document.getElementById('adminDmg');
+    const countRange = document.getElementById('adminCount');
+    
+    const currentSpeed = player ? player.baseSpeed : 4.5;
+    if(speedVal) speedVal.textContent = (currentSpeed * adminMultipliers.speed).toFixed(1);
+    if(dmgVal) dmgVal.textContent = Math.round(adminMultipliers.damage * 100);
+    if(countVal) countVal.textContent = adminMultipliers.count;
+    if(speedRange) speedRange.value = adminMultipliers.speed;
+    if(dmgRange) dmgRange.value = adminMultipliers.damage;
+    if(countRange) countRange.value = adminMultipliers.count;
+  }
+
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+
+    // Admin Toggle: L or Д
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (k === 'l' || k === 'д') {
+        toggleAdminPanel();
+      }
+    }
+
+    keys[k] = true;
+    if (k === 'ц') keys['w'] = true; if (k === 'ф') keys['a'] = true; if (k === 'ы') keys['s'] = true; if (k === 'в') keys['d'] = true; if (k === 'к') keys['r'] = true;
+    if (['r', 'к'].includes(k)) startReload();
+    if (k >= '1' && k <= '4') selectWeapon(parseInt(k) - 1);
+    if (k === 'shift' && dashCooldown <= 0 && gameRunning) activateDash();
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  });
+
+  document.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    keys[k] = false;
+    if (k === 'ц') keys['w'] = false; if (k === 'ф') keys['a'] = false; if (k === 'ы') keys['s'] = false; if (k === 'в') keys['d'] = false; if (k === 'к') keys['r'] = false;
+  });
+
+  function selectWeapon(i) {
+    const aw = weapons.filter(w => w.unlockWave <= wave);
+    if (aw[i]) { currentWeapon = weapons.indexOf(aw[i]); reloading = false; reloadTimer = 0; }
+  }
+
+  function startReload() {
+    const w = weapons[currentWeapon];
+    if (reloading || w.ammo === w.maxAmmo || w.maxAmmo === Infinity) return;
+    reloading = true; reloadTimer = w.reloadTime; CONFIG.playSound('reload');
+  }
+
+  canvas.addEventListener('mousemove', e => { const r = canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
+  canvas.addEventListener('mousedown', e => { mouse.down = true; e.preventDefault(); });
+  canvas.addEventListener('mouseup', e => { mouse.down = false; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  function setupTouchControls() {
+    const jEl = document.getElementById('joystick'), sBtn = document.getElementById('shootBtn'), dBtn = document.getElementById('dashBtn');
+    jEl.addEventListener('touchstart', e => { e.preventDefault(); joystick.active = true; updateJoystick(e.touches[0]); }, { passive: false });
+    jEl.addEventListener('touchmove', e => { if (joystick.active) { e.preventDefault(); updateJoystick(e.touches[0]); } }, { passive: false });
+    const endJ = e => { if (joystick.active) { e?.preventDefault(); joystick.active = false; joystick.dx = 0; joystick.dy = 0; joystick.x = joystick.baseX; joystick.y = joystick.baseY; } };
+    jEl.addEventListener('touchend', endJ); jEl.addEventListener('touchcancel', endJ);
+    sBtn.addEventListener('touchstart', e => { e.preventDefault(); touch.shoot = true; }); sBtn.addEventListener('touchend', e => { e.preventDefault(); touch.shoot = false; });
+    dBtn.addEventListener('touchstart', e => { e.preventDefault(); if (dashCooldown <= 0 && gameRunning) activateDash(); });
+    canvas.addEventListener('touchstart', e => { if (e.target === canvas) { const r = canvas.getBoundingClientRect(); if (e.touches[0].clientX - r.left > W() / 2) { mouse.x = e.touches[0].clientX - r.left; mouse.y = e.touches[0].clientY - r.top; mouse.down = true; } } }, { passive: true });
+    canvas.addEventListener('touchmove', e => { if (e.target === canvas && mouse.down) { const r = canvas.getBoundingClientRect(); mouse.x = e.touches[0].clientX - r.left; mouse.y = e.touches[0].clientY - r.top; } }, { passive: true });
+    canvas.addEventListener('touchend', e => { if (e.target === canvas) mouse.down = false; });
+  }
+  function updateJoystick(t) {
+    const r = canvas.getBoundingClientRect(), tx = t.clientX - r.left, ty = t.clientY - r.top, dx = tx - joystick.baseX, dy = ty - joystick.baseY, d = Math.sqrt(dx * dx + dy * dy), max = joystick.radius;
+    if (d > max) { joystick.x = joystick.baseX + dx * max / d; joystick.y = joystick.baseY + dy * max / d; } else { joystick.x = tx; joystick.y = ty; }
+    joystick.dx = clamp(dx / max, -1, 1); joystick.dy = clamp(dy / max, -1, 1);
+  }
+
+  function updateUI() {
+    const w = weapons[currentWeapon];
+    const scoreEl = document.getElementById('scoreText'); if(scoreEl) scoreEl.textContent = score.toLocaleString();
+    const waveEl = document.getElementById('waveText'); if(waveEl) waveEl.textContent = wave;
+    const hf = document.getElementById('healthFill');
+    if (hf) { hf.style.width = (player.hp / player.maxHp * 100) + '%'; hf.classList.toggle('low', player.hp <= CONFIG.LOW_HEALTH_THRESHOLD); }
+    const lho = document.getElementById('lowHealthOverlay'); if(lho) lho.classList.toggle('show', player.hp <= CONFIG.LOW_HEALTH_THRESHOLD);
+    const wn = document.getElementById('weaponName'); if(wn) wn.textContent = w.name;
+    const at = document.getElementById('ammoText'); if(at) at.textContent = w.ammo === Infinity ? '∞' : w.ammo;
+    const rt = document.getElementById('reloadText'); if(rt) rt.style.display = reloading ? 'inline' : 'none';
+    const db = document.getElementById('dashBtn');
+    if (db) { if (dashCooldown > 0) { db.classList.add('cooldown'); db.textContent = Math.ceil(dashCooldown / 15); } else { db.classList.remove('cooldown'); db.textContent = '💨'; } }
+  }
+
+  function spawnEnemy() {
+    let side = randInt(0, 3), x, y;
+    if (side === 0) { x = -30; y = rand(0, H()); } else if (side === 1) { x = W() + 30; y = rand(0, H()); } else if (side === 2) { x = rand(0, W()); y = -30; } else { x = rand(0, W()); y = H() + 30; }
+    let type = 'basic'; const r = Math.random();
+    if (wave >= 10 && r < 0.1) type = 'summoner'; else if (wave >= 8 && r < 0.15) type = 'shooter'; else if (wave >= 5 && r < 0.2) type = 'tank'; else if (wave >= 3 && r < 0.35) type = 'fast';
+    const e = { x, y, type, fireTimer: randInt(30, 90), summonTimer: randInt(200, 400) };
+    const hm = 1 + (wave - 1) * CONFIG.WAVE_HP_MULTIPLIER / 100; const sm = 1 + (wave - 1) * CONFIG.WAVE_SPEED_MULTIPLIER;
+    const t = { basic:{hp:30,spd:1.5,r:14,pts:10,dmg:10}, fast:{hp:15,spd:3,r:10,pts:15,dmg:8}, tank:{hp:80,spd:0.8,r:22,pts:30,dmg:20}, shooter:{hp:40,spd:1,r:16,pts:25,dmg:5}, summoner:{hp:60,spd:0.9,r:18,pts:40,dmg:7} }[type];
+    e.hp = Math.floor(t.hp * hm); e.maxHp = e.hp; e.speed = t.spd * sm; e.radius = t.r; e.points = t.pts; e.damage = t.dmg; enemies.push(e);
+  }
+  function spawnPickup(x, y) { if (Math.random() < 0.2) pickups.push({ x, y, type: Math.random() < 0.6 ? 'health' : 'ammo', life: 600, radius: 11, pulse: 0 }); }
+  function spawnParticles(x, y, color, count, speed) {
+    if (!settings.particles) return;
+    if (particles.length >= CONFIG.MAX_PARTICLES) particles.splice(0, Math.ceil(CONFIG.MAX_PARTICLES * 0.2));
+    for (let i = 0; i < count; i++) { const a = rand(0, Math.PI * 2), s = rand(1, speed); particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: randInt(CONFIG.PARTICLE_LIFETIME.min, CONFIG.PARTICLE_LIFETIME.max), maxLife: 40, color, size: rand(1.5, 3.5) }); }
+  }
+  function spawnDamageNumber(x, y, dmg, color) {
+    if (damageNumbers.length >= CONFIG.MAX_DAMAGE_NUMBERS) damageNumbers.shift();
+    damageNumbers.push({ x, y, text: Math.round(dmg).toString(), vy: -1.5 - Math.random(), life: 40, color: color || '#fff', size: randInt(14, 20), drift: rand(-0.5, 0.5) });
+  }
+
+  function shoot() {
+    const w = weapons[currentWeapon];
+    if (fireCooldown > 0 || reloading) return;
+    if (w.ammo <= 0 && w.maxAmmo !== Infinity) { startReload(); return; }
+    fireCooldown = w.fireRate; if (w.ammo !== Infinity) w.ammo--;
+    
+    const isCrit = player.critChance && Math.random() < player.critChance;
+    const damage = Math.floor(w.baseDamage * adminMultipliers.damage * (isCrit ? 2 : 1));
+    const count = Math.floor(w.count * adminMultipliers.count);
+    
+    for (let i = 0; i < count; i++) {
+      const sp = (Math.random() - 0.5) * w.spread * 2; const ang = player.angle + sp; const speed = w.speed * (isCrit ? 1.1 : 1);
+      bullets.push({ x: player.x + Math.cos(player.angle) * 22, y: player.y + Math.sin(player.angle) * 22, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, damage, radius: w.bulletSize, color: w.color, life: 100, isEnemy: false, trail: [], explosive: w.explosive || false, blastRadius: w.blastRadius || 0 });
+    }
+    if (settings.particles) spawnParticles(player.x + Math.cos(player.angle) * 24, player.y + Math.sin(player.angle) * 24, w.color, 4, 3);
+    shakeAmount = Math.max(shakeAmount, CONFIG.SHAKE.LIGHT); CONFIG.playSound(isCrit ? 'shoot_crit' : 'shoot');
+  }
+  function enemyShoot(e) { const ang = Math.atan2(player.y - e.y, player.x - e.x); const sp = (Math.random() - 0.5) * 0.35; bullets.push({ x: e.x, y: e.y, vx: Math.cos(ang + sp) * 6, vy: Math.sin(ang + sp) * 6, damage: e.damage, radius: 5, color: '#00ff88', life: 100, isEnemy: true, trail: [] }); }
+  function activateDash() {
+    dashTimer = CONFIG.DASH_DURATION; dashCooldown = CONFIG.DASH_COOLDOWN;
+    let dx = 0, dy = 0;
+    if (joystick.active) { dx = joystick.dx; dy = joystick.dy; }
+    else { if (keys['w'] || keys['ц']) dy -= 1; if (keys['s'] || keys['ы']) dy += 1; if (keys['a'] || keys['ф']) dx -= 1; if (keys['d'] || keys['в']) dx += 1; }
+    if (dx === 0 && dy === 0) { dx = Math.cos(player.angle); dy = Math.sin(player.angle); }
+    const l = Math.sqrt(dx * dx + dy * dy) || 1; dashDir = { x: dx / l, y: dy / l };
+    if (settings.particles) spawnParticles(player.x, player.y, '#00aaff', 8, 4); CONFIG.playSound('dash');
+  }
+
+  function update() {
+    if (!gameRunning) return; gameTime++;
+    let mx = 0, my = 0;
+    if (joystick.active) { mx = joystick.dx; my = joystick.dy; }
+    else { if (keys['w'] || keys['ц']) my -= 1; if (keys['s'] || keys['ы']) my += 1; if (keys['a'] || keys['ф']) mx -= 1; if (keys['d'] || keys['в']) mx += 1; }
+    if (mx || my) { const l = Math.sqrt(mx * mx + my * my); mx /= l; my /= l; }
+    
+    const baseSpeed = player ? player.baseSpeed : 4.5;
+    let spd = baseSpeed * adminMultipliers.speed;
+    if (dashTimer > 0) { spd = 14; mx = dashDir.x; my = dashDir.y; dashTimer--; if (settings.particles && gameTime % 2 === 0) spawnParticles(player.x, player.y, '#00aaff', 1, 1); }
+    player.x += mx * spd; player.y += my * spd; player.x = clamp(player.x, player.radius, W() - player.radius); player.y = clamp(player.y, player.radius, H() - player.radius);
+    if (mouse.x || mouse.y) player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    
+    if (fireCooldown > 0) fireCooldown--; if (dashCooldown > 0) dashCooldown--; if (player.invincible > 0) player.invincible--;
+    const w = weapons[currentWeapon]; if ((mouse.down || touch.shoot) && (w.auto || fireCooldown <= 0)) shoot();
+    if (reloading) { reloadTimer--; if (reloadTimer <= 0) { w.ammo = w.maxAmmo; reloading = false; CONFIG.playSound('reload_done'); } }
+    
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      if (settings.particles && b.trail) { b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > CONFIG.MAX_TRAIL_LENGTH) b.trail.shift(); }
+      b.x += b.vx; b.y += b.vy; b.life--;
+      if (b.life <= 0 || b.x < -50 || b.x > W() + 50 || b.y < -50 || b.y > H() + 50) { bullets.splice(i, 1); continue; }
+      if (!b.isEnemy) {
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (distSq(b.x, b.y, e.x, e.y) < (e.radius + b.radius) ** 2) {
+            e.hp -= b.damage; spawnDamageNumber(e.x, e.y - e.radius, b.damage, '#ffcc00');
+            if (settings.particles) spawnParticles(b.x, b.y, '#ffffff', 5, 3); shakeAmount = Math.max(shakeAmount, CONFIG.SHAKE.LIGHT); bullets.splice(i, 1);
+            if (e.hp <= 0) { currentKills++; score += e.points; if (settings.particles) spawnParticles(e.x, e.y, '#ffffff', 20, 5); spawnPickup(e.x, e.y);
+              if (b.explosive) { spawnParticles(e.x, e.y, '#ff6600', 30, 7); shakeAmount = Math.max(shakeAmount, CONFIG.SHAKE.MEDIUM);
+                for (let k = enemies.length - 1; k >= 0; k--) { if (k === j) continue; if (distSq(e.x, e.y, enemies[k].x, enemies[k].y) < (b.blastRadius + enemies[k].radius) ** 2) { enemies[k].hp -= Math.floor(b.damage * 0.5); if (enemies[k].hp <= 0) { score += enemies[k].points; currentKills++; spawnPickup(enemies[k].x, enemies[k].y); enemies.splice(k, 1); } } } }
+              enemies.splice(j, 1); enemiesSpawned++; } break;
+          }
+        }
+      } else {
+        if (distSq(b.x, b.y, player.x, player.y) < (player.radius + b.radius) ** 2 && player.invincible <= 0) { player.hp -= b.damage; player.invincible = CONFIG.INVINCIBILITY_TIME; if (settings.particles) spawnParticles(b.x, b.y, '#ff4444', 6, 3); shakeAmount = Math.max(shakeAmount, CONFIG.SHAKE.MEDIUM); spawnDamageNumber(player.x, player.y - 25, b.damage, '#ff4444'); bullets.splice(i, 1); CONFIG.playSound('hit'); }
+      }
+    }
+    
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i]; const dx = player.x - e.x; const dy = player.y - e.y; const d = Math.sqrt(dx * dx + dy * dy); const ang = Math.atan2(dy, dx);
+      if (e.type === 'shooter') { if (d > 180) { e.x += Math.cos(ang) * e.speed; e.y += Math.sin(ang) * e.speed; } else if (d < 120) { e.x -= Math.cos(ang) * e.speed; e.y -= Math.sin(ang) * e.speed; } e.fireTimer--; if (e.fireTimer <= 0 && d < 400) { enemyShoot(e); e.fireTimer = randInt(40, 80); } }
+      else if (e.type === 'summoner') { e.summonTimer--; if (e.summonTimer <= 0 && enemies.length < 15) { for (let s = 0; s < 2; s++) { enemies.push({ x: e.x + rand(-30, 30), y: e.y + rand(-30, 30), type: 'basic', fireTimer: 0, hp: Math.floor(15 * (1 + wave * 0.03)), maxHp: 15, speed: 2 + wave * 0.08, radius: 10, points: 5, damage: 6, summonTimer: 0 }); } e.summonTimer = randInt(250, 400); if (settings.particles) spawnParticles(e.x, e.y, '#ff88ff', 15, 4); } e.x += Math.cos(ang) * e.speed * 0.7; e.y += Math.sin(ang) * e.speed * 0.7; }
+      else { e.x += Math.cos(ang) * e.speed; e.y += Math.sin(ang) * e.speed; }
+      if (d < e.radius + player.radius && player.invincible <= 0) { player.hp -= e.damage; player.invincible = CONFIG.INVINCIBILITY_TIME; if (settings.particles) spawnParticles(player.x, player.y, '#ff4444', 12, 5); shakeAmount = Math.max(shakeAmount, CONFIG.SHAKE.HEAVY); spawnDamageNumber(player.x, player.y - 20, e.damage, '#ff4444'); player.x -= Math.cos(ang) * 10; player.y -= Math.sin(ang) * 10; player.x = clamp(player.x, player.radius, W() - player.radius); player.y = clamp(player.y, player.radius, H() - player.radius); CONFIG.playSound('hit'); }
+    }
+    
+    if (enemiesSpawned >= enemiesPerWave && enemies.length === 0) { 
+      wave++; 
+      enemiesPerWave = CONFIG.BASE_ENEMIES + wave * CONFIG.ENEMIES_PER_WAVE; 
+      enemiesSpawned = 0; 
+      spawnTimer = 0;
+      const el = document.getElementById('wave-announce'); 
+      if(el) { el.textContent = `🌊 Волна ${wave}`; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2000); }
+      player.hp = Math.min(player.maxHp, player.hp + 25); 
+      score += wave * 10; 
+      // ИЗМЕНЕНИЕ: Улучшения только если волна меньше 20
+      if (wave >= 5 && wave % 3 === 0 && wave < 20) showUpgrades(); 
+      CONFIG.playSound('wave');
+    }
+    if (enemiesSpawned < enemiesPerWave) { spawnTimer--; if (spawnTimer <= 0) { spawnEnemy(); spawnTimer = Math.max(15, 50 - wave * 3); } }
+    if (settings.particles) { for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94; p.life--; if (p.life <= 0) particles.splice(i, 1); } }
+    for (let i = damageNumbers.length - 1; i >= 0; i--) { const d = damageNumbers[i]; d.y += d.vy; d.x += d.drift; d.life--; if (d.life <= 0) damageNumbers.splice(i, 1); }
+    for (let i = pickups.length - 1; i >= 0; i--) { const p = pickups[i]; p.life--; p.pulse = (p.pulse + 0.15) % (Math.PI * 2); if (p.life <= 0) { pickups.splice(i, 1); continue; } if (distSq(player.x, player.y, p.x, p.y) < (player.radius + p.radius + 8) ** 2) { if (p.type === 'health') { const heal = Math.min(25, player.maxHp - player.hp); player.hp += heal; spawnDamageNumber(p.x, p.y - 15, `+${heal}`, '#44ff44'); } else { weapons[currentWeapon].ammo = weapons[currentWeapon].maxAmmo; spawnDamageNumber(p.x, p.y - 15, '🔋', '#00ccff'); } if (settings.particles) spawnParticles(p.x, p.y, p.type === 'health' ? '#44ff44' : '#00ccff', 12, 4); pickups.splice(i, 1); CONFIG.playSound(p.type === 'health' ? 'heal' : 'ammo'); } }
+    if (shakeAmount > 0) { shakeAmount *= 0.88; if (shakeAmount < 0.2) shakeAmount = 0; }
+    if (player.hp <= 0) { gameRunning = false; saveProgress(); showGameOver(); }
+    updateUI();
+  }
+
+  function draw() {
+    ctx.save(); if (!bgGenerated) generateBackground(); ctx.drawImage(bgCanvas, 0, 0);
+    if (!gameRunning || !player) { ctx.restore(); return; }
+    if (shakeAmount > 0) ctx.translate(rand(-shakeAmount, shakeAmount), rand(-shakeAmount, shakeAmount));
+    for (const p of pickups) { const a = p.life < 60 ? p.life / 60 : 1, pulse = Math.sin(p.pulse) * 2; ctx.globalAlpha = a; ctx.fillStyle = p.type === 'health' ? '#44ff44' : '#00ccff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + pulse, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1; }
+    if (settings.particles) { for (const p of particles) { ctx.globalAlpha = p.life / p.maxLife; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (p.life / p.maxLife), 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; }
+    for (const b of bullets) { if (settings.particles && b.trail && b.trail.length) { for (let i = 0; i < b.trail.length; i++) { ctx.globalAlpha = (i / b.trail.length) * 0.4; ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.trail[i].x, b.trail[i].y, b.radius * 0.6, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; } ctx.fillStyle = b.color; if (b.explosive) { ctx.shadowBlur = 15; ctx.shadowColor = '#ff6600'; } ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; }
+    for (const e of enemies) { drawEnemySprite(ctx, e.x, e.y, e.radius, Math.atan2(player.y - e.y, player.x - e.x), e.type, e.hp / e.maxHp); }
+    drawPlayerSprite(ctx, player.x, player.y, player.radius, player.angle);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2; const ch = 12;
+    ctx.beginPath(); ctx.moveTo(mouse.x - ch, mouse.y); ctx.lineTo(mouse.x - ch / 3, mouse.y); ctx.moveTo(mouse.x + ch / 3, mouse.y); ctx.lineTo(mouse.x + ch, mouse.y); ctx.moveTo(mouse.x, mouse.y - ch); ctx.lineTo(mouse.x, mouse.y - ch / 3); ctx.moveTo(mouse.x, mouse.y + ch / 3); ctx.lineTo(mouse.x, mouse.y + ch); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 2.5, 0, Math.PI * 2); ctx.fill();
+    if (settings.mobile && joystick.active) { ctx.strokeStyle = 'rgba(100,150,255,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(joystick.baseX, joystick.baseY, joystick.radius, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = 'rgba(0,120,255,0.6)'; ctx.beginPath(); ctx.arc(joystick.x, joystick.y, 18, 0, Math.PI * 2); ctx.fill(); }
+    for (const d of damageNumbers) { ctx.globalAlpha = d.life / 40; ctx.font = `bold ${d.size}px 'Segoe UI', Arial`; ctx.fillStyle = d.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.text, d.x, d.y); } ctx.globalAlpha = 1;
+    if (dashCooldown > 0) { ctx.fillStyle = 'rgba(0,100,255,0.35)'; ctx.fillRect(10, H() - 10, (1 - dashCooldown / CONFIG.DASH_COOLDOWN) * 110, 4); }
+    ctx.restore();
+  }
+
+  function gameLoop() { update(); draw(); requestAnimationFrame(gameLoop); }
+  function showGameOver() {
+    const o = document.getElementById('overlay'); if(!o) return;
+    const ir = score >= saveData.highScore;
+    o.innerHTML = `<h2>💀 ИГРА ОКОНЧЕНА</h2><div class="score-display">Счёт: ${score.toLocaleString()} ${ir ? '🌟 <span style="color:#44ff44">НОВЫЙ РЕКОРД!</span>' : ''} | Волна: ${wave}</div><div class="stats">💀 Убийств: <span>${currentKills}</span><br>⏱️ Время: <span>${Math.floor(gameTime / 60)}с</span></div><button class="btn" id="restartBtn">🔄 ЗАНОВО</button><button class="btn secondary" id="menuBtn">🏠 В МЕНЮ</button>`;
+    o.classList.remove('hidden');
+    const rb = document.getElementById('restartBtn'); if(rb) rb.onclick = startGame;
+    const mb = document.getElementById('menuBtn'); if(mb) mb.onclick = () => { o.classList.add('hidden'); updateStatsUI(); };
+  }
+  function startGame() { initGame(); const o = document.getElementById('overlay'); if(o) o.classList.add('hidden'); const up = document.getElementById('upgradePanel'); if(up) up.classList.remove('show'); gameRunning = true; CONFIG.playSound('start'); }
+
+  function initSettings() {
+    try { const s = localStorage.getItem('shooter2d_settings'); if (s) settings = { ...settings, ...JSON.parse(s) }; } catch (e) {}
+    CONFIG.SOUND_ENABLED = settings.sound;
+    document.querySelectorAll('.toggle').forEach(t => { const k = t.dataset.setting; if (settings[k]) t.classList.add('active'); t.onclick = () => { t.classList.toggle('active'); settings[k] = t.classList.contains('active'); if (k === 'sound') CONFIG.SOUND_ENABLED = settings.sound; if (k === 'mobile') { const mc = document.getElementById('mobileControls'); if(mc) mc.style.display = settings.mobile ? 'block' : 'none'; } localStorage.setItem('shooter2d_settings', JSON.stringify(settings)); }; });
+    const sb = document.getElementById('settingsBtn'); if(sb) sb.onclick = () => document.getElementById('settingsModal').classList.add('show');
+    const cs = document.getElementById('closeSettings'); if(cs) cs.onclick = () => document.getElementById('settingsModal').classList.remove('show');
+  }
+
+  function initAdminPanel() {
+    const speedRange = document.getElementById('adminSpeed');
+    const dmgRange = document.getElementById('adminDmg');
+    const countRange = document.getElementById('adminCount');
+    const toggleBtn = document.getElementById('adminToggleBtn');
+
+    if (speedRange) {
+      speedRange.addEventListener('input', () => {
+        adminMultipliers.speed = parseFloat(speedRange.value);
+        updateAdminUI();
+      });
+    }
+    if (dmgRange) {
+      dmgRange.addEventListener('input', () => {
+        adminMultipliers.damage = parseFloat(dmgRange.value);
+        updateAdminUI();
+      });
+    }
+    if (countRange) {
+      countRange.addEventListener('input', () => {
+        adminMultipliers.count = parseInt(countRange.value);
+        updateAdminUI();
+      });
+    }
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => toggleAdminPanel());
+    }
+  }
+
+  function init() {
+    loadSaveData();
+    initSettings();
+    resizeCanvas();
+    setupTouchControls();
+    initAdminPanel();
+    
+    const sb = document.getElementById('startBtn'); if(sb) sb.addEventListener('click', startGame);
+    const rb = document.getElementById('resetBtn'); if(rb) rb.addEventListener('click', () => { if (confirm('Сбросить ВЕСЬ прогресс?')) resetSaveData(); });
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768) { settings.mobile = true; const mt = document.getElementById('mobileToggle'); if(mt) mt.classList.add('active'); const mc = document.getElementById('mobileControls'); if(mc) mc.style.display = 'block'; }
+    generateBackground();
+    gameLoop();
+  }
+
+  init();
+});
+</script>
+</body>
+</html>
